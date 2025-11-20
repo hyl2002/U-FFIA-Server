@@ -40,6 +40,8 @@ def get_video_name(split='strong'):
         for dir1 in l2:
             video_dir = os.path.join(path, dir, dir1, split, '*.mp4')
             video.append(glob.glob(video_dir))
+            #video的结构类似：'/root/shared-nvme/video_dataset/2022_6_21/AM_5/none/21_video_27.mp4'
+    # print("get_video_name结构:  ",video)
     return list(chain.from_iterable(video))
 
 
@@ -69,6 +71,7 @@ def data_generator(seed, test_sample_per_class):
     medium_v_list = get_video_name(split='medium')
     weak_v_list = get_video_name(split='weak')
     none_v_list = get_video_name(split='none')
+    # print("strong的结构是 ",strong_v_list)
 
     random_state.shuffle(strong_v_list)
     random_state.shuffle(medium_v_list)
@@ -96,6 +99,7 @@ def data_generator(seed, test_sample_per_class):
 
     for wav in strong_v_train:
         train_v_dict.append([wav, 1])
+        
 
     for wav in medium_v_train:
         train_v_dict.append([wav, 2])
@@ -129,13 +133,39 @@ def data_generator(seed, test_sample_per_class):
 
     for wav in none_v_val:
         val_v_dict.append([wav, 0])
+    # print("train_v_dict:  ",train_v_dict[0])
 
+    #结构类似 train_v_list=  ['/root/shared-nvme/video_dataset/2022_6_22/AM_5/strong/22_video_13.mp4', 1]
     random_state.shuffle(train_v_dict)
     random_state.shuffle(test_v_dict)
     random_state.shuffle(val_v_dict)
 
     return train_v_dict, test_v_dict, val_v_dict
 
+
+#重新加载
+
+# def data_generator(split, seed):
+#     strong_v_list = get_video_name(class='strong', split=split)
+#     medium_v_list = get_video_name(class='medium', split=split)
+#     weak_v_list = get_video_name(class='weak', split=split)
+#     none_v_list = get_video_name(class='none', split=split)
+
+#     # 不要再划分，只需要加上标签
+#     v_dict = []
+#     for wav in strong_v_list:
+#         v_dict.append([wav, 1])
+#     for wav in medium_v_list:
+#         v_dict.append([wav, 2])
+#     for wav in weak_v_list:
+#         v_dict.append([wav, 3])
+#     for wav in none_v_list:
+#         v_dict.append([wav, 0])
+
+#     random_state = np.random.RandomState(seed)
+#     random_state.shuffle(v_dict)
+
+#     return v_dict
 
 class Fish_Video_Dataset(Dataset):
     def __init__(self, seed, epoch, sample_rate, split):
@@ -189,8 +219,16 @@ class Fish_Video_Dataset(Dataset):
         #################################################
         pickle_path = os.path.join(save_path, str(self.epoch), self.split, '%s.pkl' % index)
         data_dict1 = load_pickle(pickle_path)
+        # print("data_dict1:  ",data_dict1)
+        #data_dict1:   {'video_name': '/root/shared-nvme/video_dataset/2022_6_19/AM_70/none/19_video_19.mp4', 'video_form': tensor([[[[112, 119, 112],
+        #   [ 69,  76,  69],
+        #   [ 63,  65,  58],
+        #   ...,
+        #   [137, 133, 141],
         video_name = data_dict1['video_name']
         wav_name = get_audio_file(video_name)
+        # print("wav_name应该是:  ",wav_name)
+        # wav_name应该是:   /root/shared-nvme/audio_dataset/2022_6_19/AM_70/none/19_audio_19.wav
         wav = load_audio(wav_name, sr=self.sample_rate)
         wav = np.array(wav)
         data_dict2 = {'audio_name': wav_name, 'waveform': wav}
@@ -213,6 +251,7 @@ class Fish_Video_Dataset(Dataset):
 #     data_dict = {'video_name': video_name, 'video_form': vf, 'target': target, 'audio_name': wav_name, 'waveform': wav}
 
 #     return data_dict
+
 
 def collate_fn(batch):
     # 处理音频部分
@@ -240,6 +279,9 @@ def collate_fn(batch):
     vf = vf.permute(0, 2, 1, 3, 4)  # 根据你模型需求调整
 
     target = torch.FloatTensor(np.array(target))
+    # target:    tensor([[0., 1., 0., 0.],video_form:    tensor([[[[[0.3216, 0.3216, 0.4863,  ..., 0.4706, 0.4824, 0.4941],
+    #video_name:    ['/root/shared-nvme/video_dataset/2022_6_20/PM_40/strong/20_video_35.mp4', 
+    #'/root/shared-nvme/audio_dataset/2022_6_21/AM_40/weak/21_audio_45.wav'
 
     data_dict = {
         'video_name': video_name,

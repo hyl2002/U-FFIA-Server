@@ -25,6 +25,7 @@ def trainer(model, optimizer, train_loader, val_loader, test_loader, max_epoch, 
     evaluator = Evaluator(model=model)
     best_acc = 0
     best_epoch = 0
+    last_5_epochs = []  # 保存最后5轮模型路径
 
     for epoch in range(max_epoch):
         mean_loss = 0
@@ -64,6 +65,11 @@ def trainer(model, optimizer, train_loader, val_loader, test_loader, max_epoch, 
                 best_mAP = val_mAP
                 best_cm = val_cm
                 save_model(os.path.join(ckpt_dir, 'atten8_best.pt'), model, optimizer, val_acc, best_epoch)
+              # 保存最后5轮模型
+            if epoch >= max_epoch - 5:
+                path = os.path.join(ckpt_dir, f'atten8_epoch{epoch}.pt')
+                save_model(path, model, optimizer, val_acc, epoch)
+                last_5_epochs.append((epoch, path))
             model.train()
         logger.info(f'val_best_acc: {best_acc}, best mAP:{best_mAP}, best_epoch: {best_epoch}')
 
@@ -82,5 +88,26 @@ def trainer(model, optimizer, train_loader, val_loader, test_loader, max_epoch, 
     ave_acc = np.mean(test_statistics['accuracy'])
     logger.info(f' test_dataset mAP: {ave_precision}, accuracy: {ave_acc}')
     # logger.info(f' confusion_matrix: \n {test_cm}')
-     
-
+# ----------------- 测试最后五轮模型 -----------------
+    last_5_acc = []
+    last_5_mAP = []
+    for epoch, path in last_5_epochs:
+        model.load_state_dict(torch.load(path)['model_state_dict'])
+        model.eval()
+        stats = evaluator.evaluate_av(test_loader)
+        acc = np.mean(stats['accuracy'])
+        mAP = np.mean(stats['average_precision'])
+        last_5_acc.append(acc)
+        last_5_mAP.append(mAP)
+        logger.info(f'Epoch {epoch} model test mAP: {mAP}, accuracy: {acc}')
+        # 保存混淆矩阵图
+        cm = stats['confu_matrix']
+        ConfusionMatrixDisplay(cm).plot()
+        plt.title(f"confusion_matrix_epoch{epoch}")
+        plt.savefig(os.path.join(image_dir, f'test_epoch{epoch}.png'))
+    # ----------------- 计算平均精度 -----------------
+    all_acc = [ave_acc] + last_5_acc
+    all_mAP = [ave_precision] + last_5_mAP
+    avg_acc = np.mean(all_acc)
+    avg_mAP = np.mean(all_mAP)
+    logger.info(f'Average test accuracy (best + last 5 epochs): {avg_acc}, Average mAP: {avg_mAP}')
